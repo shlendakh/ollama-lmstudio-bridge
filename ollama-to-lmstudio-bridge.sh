@@ -470,7 +470,7 @@ case "${OS_TYPE}" in
         ollama_models_dir="$(find_ollama_dir)"
         manifest_dir="$ollama_models_dir/manifests/registry.ollama.ai"
         blob_dir="$ollama_models_dir/blobs"
-        publicModels_dir="$HOME_DIR/.lmstudio/models"
+        publicModels_dir="$(find_lmstudio_dir)"
         ;;
     MINGW*|CYGWIN*|MSYS*)
         ollama_models_dir="$(find_windows_ollama_dir)"
@@ -555,6 +555,15 @@ normalize_path() {
     echo "${path//\\//}"
 }
 
+# Function to skip hidden files and directories in manifest paths
+is_hidden_path() {
+    local base="$1"
+    local full="$2"
+    local relative_path
+    relative_path="$(get_relative_path "$(normalize_path "$base")" "$(normalize_path "$full")")"
+    [[ "$relative_path" == .* || "$relative_path" == */.* ]]
+}
+
 # Function to validate manifest file
 validate_manifest() {
     local manifest="$1"
@@ -612,6 +621,7 @@ manifest_files=()
 case "${OS_TYPE}" in
     Linux*|Darwin*)     
         while IFS= read -r -d '' file; do
+            is_hidden_path "$manifest_base_dir" "$file" && continue
             manifest_files+=("$(normalize_path "$file")")
         done < <(find "$manifest_base_dir" -type f -print0 2>/dev/null)
         ;;
@@ -619,12 +629,14 @@ case "${OS_TYPE}" in
         # Try Windows dir command first
         if command -v cmd.exe >/dev/null 2>&1; then
             while IFS= read -r file; do
+                is_hidden_path "$manifest_base_dir" "$file" && continue
                 manifest_files+=("$(normalize_path "$file")")
             done < <(cmd.exe /c "dir /s /b /a-d \"$manifest_base_dir\"" 2>/dev/null)
         fi
         # Fall back to find if dir fails or returns no results
         if [ ${#manifest_files[@]} -eq 0 ]; then
             while IFS= read -r file; do
+                is_hidden_path "$manifest_base_dir" "$file" && continue
                 manifest_files+=("$(normalize_path "$file")")
             done < <(find "$manifest_base_dir" -type f 2>/dev/null)
         fi
